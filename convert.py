@@ -42,7 +42,7 @@ def preprocess_crayon(html: str) -> tuple[str, dict]:
 def postprocess_crayon(markdown: str, code_map: dict) -> str:
     """Replace placeholders inserted by preprocess_crayon with backtick code blocks."""
     for key, code in code_map.items():
-        fence = f'\n```\n{code.strip()}\n```\n'
+        fence = f'```\n{code.strip()}\n```'
         # Pandoc wraps blockquote content with "> "; strip that prefix if present
         markdown = markdown.replace(f'> {key}', fence)
         markdown = markdown.replace(key, fence)
