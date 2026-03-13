@@ -287,6 +287,20 @@ def extract_post_data(soup: BeautifulSoup) -> dict:
         if cats:
             data["tags"] = cats
 
+    # Replace gallery divs with plain img tags pointing to full-size images
+    for gallery in soup.find_all("div", id=re.compile(r'^gallery-')):
+        imgs = []
+        for figure in gallery.find_all("figure", class_="gallery-item"):
+            a = figure.find("a")
+            img_tag = figure.find("img")
+            if a and img_tag:
+                full_src = a.get("href", "")
+                alt = img_tag.get("alt", "") or a.get("title", "")
+                p = soup.new_tag("p")
+                p.append(soup.new_tag("img", src=full_src, alt=alt))
+                imgs.append(p)
+        gallery.replace_with(*imgs if imgs else [""])
+
     # Keep only essential attributes on img tags
     for img in soup.find_all("img"):
         img.attrs = {k: v for k, v in img.attrs.items()
