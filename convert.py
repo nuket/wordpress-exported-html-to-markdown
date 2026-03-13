@@ -91,6 +91,32 @@ def postprocess_copyright_wrapping(markdown: str) -> str:
                   flags=re.DOTALL)
 
 
+def rejoin_broken_links(markdown: str) -> str:
+    """Re-join link/image text that pandoc word-wrapped across lines."""
+    lines = markdown.split('\n')
+    result = []
+    in_code_block = False
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith('```'):
+            in_code_block = not in_code_block
+            result.append(line)
+            i += 1
+            continue
+        if in_code_block:
+            result.append(line)
+            i += 1
+            continue
+        # While there is an unclosed [ on the current line, join the next line
+        while i + 1 < len(lines) and re.search(r'\[[^\]]*$', line):
+            i += 1
+            line = line + ' ' + lines[i]
+        result.append(line)
+        i += 1
+    return '\n'.join(result)
+
+
 def postprocess_more_links(markdown: str) -> str:
     """Remove WordPress 'more' tag artifacts from converted markdown."""
     # Empty anchor spans: []{#more-123}
@@ -191,6 +217,7 @@ def convert_file(input_path: Path, output_path: Path) -> None:
     try:
         processed_html, code_map = preprocess_crayon(data["content_html"])
         markdown_body = postprocess_crayon(html_to_markdown(processed_html), code_map)
+        markdown_body = rejoin_broken_links(markdown_body)
         markdown_body = postprocess_more_links(markdown_body)
         markdown_body = postprocess_copyright_wrapping(markdown_body)
     except subprocess.CalledProcessError as e:
