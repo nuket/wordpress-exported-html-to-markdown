@@ -13,22 +13,40 @@ INPUT_DIR = Path("/home/max/blog-conversion/blog-input")
 OUTPUT_DIR = Path("/home/max/blog-conversion/blog-output")
 
 
-def preprocess_crayon(html: str) -> str:
-    """Replace Crayon Syntax Highlighter blocks with plain <pre><code> blocks."""
+def preprocess_crayon(html: str) -> tuple[str, dict]:
+    """Replace Crayon Syntax Highlighter blocks with unique placeholders.
+
+    Returns the modified HTML and a dict mapping placeholder -> extracted code,
+    so the caller can substitute backtick fences after pandoc runs.
+    """
     pattern = re.compile(
         r'<!-- Crayon Syntax Highlighter.*?-->.*?<!-- \[Format Time:.*?\] -->',
         re.DOTALL,
     )
+    code_map = {}
 
     def replace_block(match):
         block = match.group(0)
         textarea = re.search(r'<textarea[^>]*>(.*?)</textarea>', block, re.DOTALL)
         if textarea:
             code = unescape(textarea.group(1))
-            return f'<pre><code>{code}</code></pre>'
+            key = f'CRAYONPLACEHOLDER{len(code_map)}END'
+            code_map[key] = code
+            return key
         return ''
 
-    return pattern.sub(replace_block, html)
+    processed = pattern.sub(replace_block, html)
+    return processed, code_map
+
+
+def postprocess_crayon(markdown: str, code_map: dict) -> str:
+    """Replace placeholders inserted by preprocess_crayon with backtick code blocks."""
+    for key, code in code_map.items():
+        fence = f'\n```\n{code.strip()}\n```\n'
+        # Pandoc wraps blockquote content with "> "; strip that prefix if present
+        markdown = markdown.replace(f'> {key}', fence)
+        markdown = markdown.replace(key, fence)
+    return markdown
 
 
 def html_to_markdown(html_content: str) -> str:
@@ -110,7 +128,8 @@ def convert_file(input_path: Path, output_path: Path) -> None:
         return
 
     try:
-        markdown_body = html_to_markdown(preprocess_crayon(data["content_html"]))
+        processed_html, code_map = preprocess_crayon(data["content_html"])
+        markdown_body = postprocess_crayon(html_to_markdown(processed_html), code_map)
     except subprocess.CalledProcessError as e:
         print(f"  ERROR converting {input_path}: {e.stderr}")
         return
