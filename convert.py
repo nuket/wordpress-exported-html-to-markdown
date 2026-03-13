@@ -188,6 +188,20 @@ def postprocess_header_spacing(markdown: str) -> str:
     return '\n'.join(result)
 
 
+def postprocess_lone_backslashes(markdown: str) -> str:
+    """Remove lines consisting only of a backslash (outside code fences)."""
+    lines = markdown.split('\n')
+    result = []
+    in_fence = False
+    for line in lines:
+        if line.startswith('```'):
+            in_fence = not in_fence
+        if not in_fence and re.fullmatch(r'\s*\\\s*', line):
+            continue
+        result.append(line)
+    return '\n'.join(result)
+
+
 def postprocess_empty_fences(markdown: str) -> str:
     """Remove code fences that contain only whitespace."""
     return re.sub(r'```[^\n]*\n\s*```\n?', '', markdown)
@@ -326,6 +340,7 @@ def convert_file(input_path: Path, output_path: Path) -> None:
         markdown_body = postprocess_fence_leading_trailing_blanks(markdown_body)
         markdown_body = postprocess_more_links(markdown_body)
         markdown_body = postprocess_copyright_wrapping(markdown_body)
+        markdown_body = postprocess_lone_backslashes(markdown_body)
         markdown_body = postprocess_formatting_backslashes(markdown_body)
         markdown_body = postprocess_opening_marker_spacing(markdown_body)
         markdown_body = postprocess_header_spacing(markdown_body)
