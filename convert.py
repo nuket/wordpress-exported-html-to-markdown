@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Convert WordPress blog HTML files to Markdown, preserving folder structure."""
+
+import os
+import re
+import subprocess
+import sys
+from html import unescape
+from pathlib import Path
+from bs4 import BeautifulSoup
+
+INPUT_DIR = Path("/home/max/blog-conversion/blog-input")
+OUTPUT_DIR = Path("/home/max/blog-conversion/blog-output")
+
+
+def preprocess_crayon(html: str) -> str:
+    """Replace Crayon Syntax Highlighter blocks with plain <pre><code> blocks."""
+    pattern = re.compile(
+        r'<!-- Crayon Syntax Highlighter.*?-->.*?<!-- \[Format Time:.*?\] -->',
+        re.DOTALL,
+    )
+
+    def replace_block(match):
+        block = match.group(0)
+        textarea = re.search(r'<textarea[^>]*>(.*?)</textarea>', block, re.DOTALL)
+        if textarea:
+            code = unescape(textarea.group(1))
+            return f'<pre><code>{code}</code></pre>'
+        return ''
+
+    return pattern.sub(replace_block, html)
+
+
+def html_to_markdown(html_content: str) -> str:
+    """Convert HTML string to Markdown using pandoc."""
+    result = subprocess.run(
+        ["pandoc", "--from=html", "--to=markdown", "--wrap=none", "-"],
+        input=html_content,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    return result.stdout
+
+
+def extract_post_data(soup: BeautifulSoup) -> dict:
+    """Extract title, date, and content from a WordPress page."""
+    data = {}
+
+    # Title: prefer entry-title h1/h2, fall back to <title> tag
+    entry_title = soup.find(class_="entry-title")
+    if entry_title:
+        data["title"] = entry_title.get_text(strip=True)
+    else:
+        title_tag = soup.find("title")
+        if title_tag:
+            # Strip " - vilimblog" suffix
+            title = title_tag.get_text(strip=True)
+            data["title"] = title.replace(" - vilimblog", "").strip()
+
+    # Date
+    time_tag = soup.find("time", class_="entry-date")
+    if time_tag:
+        data["date"] = time_tag.get("datetime", "").split("T")[0]
+
+    # Categories
+    cat_links = soup.find(class_="cat-links")
+    if cat_links:
+        cats = [a.get_text(strip=True) for a in cat_links.find_all("a")]
+        if cats:
+            data["tags"] = cats
+
+    # Content: prefer entry-content div (use inner HTML to avoid wrapper div)
+    content_div = soup.find(class_="entry-content")
+    if content_div:
+        data["content_html"] = content_div.decode_contents()
+    else:
+        # Fall back to site-content or main
+        site_content = soup.find(id="content") or soup.find("main") or soup.find("body")
+        data["content_html"] = site_content.decode_contents() if site_content else ""
+
+    return data
+
+
+def build_frontmatter(data: dict) -> str:
+    """Build YAML frontmatter string."""
+    lines = ["---"]
+    if "title" in data:
+        # Escape quotes in title
+        title = data["title"].replace('"', '\\"')
+        lines.append(f'title: "{title}"')
+    if "date" in data:
+        lines.append(f'date: {data["date"]}')
+    if "tags" in data:
+        cats = ", ".join(f'"{c}"' for c in data["tags"])
+        lines.append(f"tags: [{cats}]")
+    lines.append("---")
+    return "\n".join(lines)
+
+
+def convert_file(input_path: Path, output_path: Path) -> None:
+    """Convert a single HTML file to Markdown."""
+    html = input_path.read_text(encoding="utf-8", errors="replace")
+    soup = BeautifulSoup(html, "html.parser")
+
+    data = extract_post_data(soup)
+
+    if not data.get("content_html"):
+        print(f"  SKIP (no content): {input_path.relative_to(INPUT_DIR)}")
+        return
+
+    try:
+        markdown_body = html_to_markdown(preprocess_crayon(data["content_html"]))
+    except subprocess.CalledProcessError as e:
+        print(f"  ERROR converting {input_path}: {e.stderr}")
+        return
+
+    parts = []
+    frontmatter = build_frontmatter(data)
+    parts.append(frontmatter)
+    parts.append("")
+    parts.append(markdown_body.strip())
+    parts.append("")
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text("\n".join(parts), encoding="utf-8")
+
+
+def main():
+    html_files = list(INPUT_DIR.rglob("*.html"))
+    total = len(html_files)
+    print(f"Found {total} HTML files to convert.")
+
+    for i, input_path in enumerate(sorted(html_files), 1):
+        rel = input_path.relative_to(INPUT_DIR)
+        # Replace .html extension with .md
+        output_rel = rel.with_suffix(".md")
+        output_path = OUTPUT_DIR / output_rel
+
+        print(f"[{i}/{total}] {rel}")
+        convert_file(input_path, output_path)
+
+    print(f"\nDone. Output in: {OUTPUT_DIR}")
+
+
+if __name__ == "__main__":
+    main()
