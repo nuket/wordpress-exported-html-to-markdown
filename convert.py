@@ -133,10 +133,17 @@ def postprocess_empty_fences(markdown: str) -> str:
 
 
 def postprocess_fence_leading_trailing_blanks(markdown: str) -> str:
-    """Remove leading and trailing blank lines inside code fences."""
+    """Remove leading and trailing blank/whitespace-only lines inside code fences."""
     def strip_blanks(match):
         opening, code, closing = match.group(1), match.group(2), match.group(3)
-        return f'{opening}{code.strip(chr(10))}\n{closing}'
+        # Split, drop leading/trailing lines that are empty or whitespace-only
+        # (including blockquote-prefixed blank lines like "> ")
+        lines = code.split('\n')
+        while lines and not lines[0].strip(' \t\r\xa0>'):
+            lines.pop(0)
+        while lines and not lines[-1].strip(' \t\r\xa0>'):
+            lines.pop()
+        return f'{opening}{chr(10).join(lines)}\n{closing}'
 
     return re.sub(r'(```[^\n]*\n)(.*?)(```)', strip_blanks, markdown, flags=re.DOTALL)
 
