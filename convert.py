@@ -29,7 +29,9 @@ def preprocess_crayon(html: str) -> tuple[str, dict]:
         block = match.group(0)
         textarea = re.search(r'<textarea[^>]*>(.*?)</textarea>', block, re.DOTALL)
         if textarea:
-            code = unescape(textarea.group(1))
+            code = textarea.group(1)
+            while (unescaped := unescape(code)) != code:
+                code = unescaped
             key = f'CRAYONPLACEHOLDER{len(code_map)}END'
             code_map[key] = code
             return key
