@@ -63,7 +63,7 @@ def postprocess_crayon(markdown: str, code_map: dict) -> str:
 def html_to_markdown(html_content: str) -> str:
     """Convert HTML string to Markdown using pandoc."""
     result = subprocess.run(
-        ["pandoc", "--from=html", "--to=markdown", "--wrap=none", "-"],
+        ["pandoc", "--from=html", "--to=markdown", "--wrap=auto", "--columns=100", "-"],
         input=html_content,
         capture_output=True,
         text=True,
