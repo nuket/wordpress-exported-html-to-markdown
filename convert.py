@@ -132,6 +132,15 @@ def postprocess_empty_fences(markdown: str) -> str:
     return re.sub(r'```[^\n]*\n\s*```\n?', '', markdown)
 
 
+def postprocess_fence_leading_trailing_blanks(markdown: str) -> str:
+    """Remove leading and trailing blank lines inside code fences."""
+    def strip_blanks(match):
+        opening, code, closing = match.group(1), match.group(2), match.group(3)
+        return f'{opening}{code.strip(chr(10))}\n{closing}'
+
+    return re.sub(r'(```[^\n]*\n)(.*?)(```)', strip_blanks, markdown, flags=re.DOTALL)
+
+
 def postprocess_blockquote_between_fences(markdown: str) -> str:
     """Remove stray blockquote markers left between consecutive code fences."""
     return re.sub(r'(```\n)(?:>[ \t]*\n)+(\s*```)', r'\1\n\2', markdown)
@@ -246,6 +255,7 @@ def convert_file(input_path: Path, output_path: Path) -> None:
         markdown_body = postprocess_html_in_fences(markdown_body)
         markdown_body = postprocess_blockquote_between_fences(markdown_body)
         markdown_body = postprocess_empty_fences(markdown_body)
+        markdown_body = postprocess_fence_leading_trailing_blanks(markdown_body)
         markdown_body = postprocess_more_links(markdown_body)
         markdown_body = postprocess_copyright_wrapping(markdown_body)
     except subprocess.CalledProcessError as e:
