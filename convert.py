@@ -378,6 +378,11 @@ def main():
     tasks = []
     for input_path in html_files:
         rel = input_path.relative_to(INPUT_DIR)
+        # Skip month-level index pages: YYYY/MM/index.html
+        parts = rel.parts
+        if (len(parts) == 3 and parts[2] == "index.html"
+                and parts[0].isdigit() and parts[1].isdigit()):
+            continue
         output_path = OUTPUT_DIR / rel.with_suffix(".md")
         tasks.append((str(input_path), str(output_path)))
 
