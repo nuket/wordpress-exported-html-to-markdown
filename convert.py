@@ -127,6 +127,53 @@ def postprocess_html_in_fences(markdown: str) -> str:
     return re.sub(r'(```[^\n]*\n)(.*?)(```)', strip_spans, markdown, flags=re.DOTALL)
 
 
+def postprocess_opening_marker_spacing(markdown: str) -> str:
+    """Remove whitespace/newlines between an opening formatting marker and its content."""
+    lines = markdown.split('\n')
+    result = []
+    in_fence = False
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith('```'):
+            in_fence = not in_fence
+            result.append(line)
+            i += 1
+            continue
+        if in_fence:
+            result.append(line)
+            i += 1
+            continue
+        # Join when a line ends with (or is) an opening marker with nothing after it
+        if i + 1 < len(lines) and re.search(r'(?:^|(?<=\s))(\*\*|\*|~~|__|_)$', line):
+            i += 1
+            line = line + lines[i]
+        # Join when a line ends with \ and the next line is a lone closing marker
+        if i + 1 < len(lines) and line.endswith('\\') and re.fullmatch(r'\*\*|\*|~~|__|_', lines[i + 1].strip()):
+            line = line[:-1].rstrip()
+            i += 1
+            line = line + lines[i]
+        # Strip inline whitespace between opening marker and content on the same line
+        line = re.sub(r'((?:^|(?<=\s))(?:\*\*|\*|~~|__|_))[ \t]+', r'\1', line)
+        result.append(line)
+        i += 1
+    return '\n'.join(result)
+
+
+def postprocess_formatting_backslashes(markdown: str) -> str:
+    """Remove trailing backslashes after closing markdown formatting markers."""
+    lines = markdown.split('\n')
+    result = []
+    in_fence = False
+    for line in lines:
+        if line.startswith('```'):
+            in_fence = not in_fence
+        if not in_fence and re.search(r'[*_`~)\]}]\\$', line):
+            line = line[:-1]
+        result.append(line)
+    return '\n'.join(result)
+
+
 def postprocess_header_spacing(markdown: str) -> str:
     """Ensure every markdown header has a blank line before it."""
     lines = markdown.split('\n')
@@ -279,6 +326,8 @@ def convert_file(input_path: Path, output_path: Path) -> None:
         markdown_body = postprocess_fence_leading_trailing_blanks(markdown_body)
         markdown_body = postprocess_more_links(markdown_body)
         markdown_body = postprocess_copyright_wrapping(markdown_body)
+        markdown_body = postprocess_formatting_backslashes(markdown_body)
+        markdown_body = postprocess_opening_marker_spacing(markdown_body)
         markdown_body = postprocess_header_spacing(markdown_body)
     except subprocess.CalledProcessError as e:
         print(f"  ERROR converting {input_path}: {e.stderr}")
