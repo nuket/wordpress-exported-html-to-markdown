@@ -41,6 +41,15 @@ def preprocess_crayon(html: str) -> tuple[str, dict]:
     return processed, code_map
 
 
+def postprocess_more_links(markdown: str) -> str:
+    """Remove WordPress 'more' tag artifacts from converted markdown."""
+    # Empty anchor spans: []{#more-123}
+    markdown = re.sub(r'\[\]\{#more-\d+\}\n?', '', markdown)
+    # "Continue reading" links: [Continue reading [Title]{.screen-reader-text}](url#more-123){.more-link}
+    markdown = re.sub(r'\[Continue reading \[.*?\]\{\.screen-reader-text\}\]\([^)]*#more-\d+\)\{\.more-link\}\n?', '', markdown)
+    return markdown
+
+
 def postprocess_crayon(markdown: str, code_map: dict) -> str:
     """Replace placeholders inserted by preprocess_crayon with backtick code blocks."""
     for key, code in code_map.items():
@@ -132,6 +141,7 @@ def convert_file(input_path: Path, output_path: Path) -> None:
     try:
         processed_html, code_map = preprocess_crayon(data["content_html"])
         markdown_body = postprocess_crayon(html_to_markdown(processed_html), code_map)
+        markdown_body = postprocess_more_links(markdown_body)
     except subprocess.CalledProcessError as e:
         print(f"  ERROR converting {input_path}: {e.stderr}")
         return
