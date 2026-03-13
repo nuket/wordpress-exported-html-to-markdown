@@ -301,6 +301,14 @@ def extract_post_data(soup: BeautifulSoup) -> dict:
                 imgs.append(p)
         gallery.replace_with(*imgs if imgs else [""])
 
+    # Unwrap image links: <a href="full"><img src="thumb"></a> → <img src="full">
+    for a in soup.find_all("a", href=True):
+        children = [c for c in a.children if not (isinstance(c, str) and not c.strip())]
+        if len(children) == 1 and getattr(children[0], 'name', None) == 'img':
+            img = children[0]
+            img['src'] = a['href']
+            a.replace_with(img)
+
     # Keep only essential attributes on img tags
     for img in soup.find_all("img"):
         img.attrs = {k: v for k, v in img.attrs.items()
