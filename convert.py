@@ -6,6 +6,7 @@ import re
 import subprocess
 import sys
 import textwrap
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from html import unescape
 from pathlib import Path
 from bs4 import BeautifulSoup
@@ -359,19 +360,39 @@ def convert_file(input_path: Path, output_path: Path) -> None:
     output_path.write_text("\n".join(parts), encoding="utf-8")
 
 
+def _convert_task(args: tuple) -> tuple[str, str | None]:
+    """Worker function for parallel conversion. Returns (rel_path, error_or_None)."""
+    input_path, output_path = args
+    try:
+        convert_file(Path(input_path), Path(output_path))
+        return (input_path, None)
+    except Exception as e:
+        return (input_path, str(e))
+
+
 def main():
-    html_files = list(INPUT_DIR.rglob("*.html"))
+    html_files = sorted(INPUT_DIR.rglob("*.html"))
     total = len(html_files)
     print(f"Found {total} HTML files to convert.")
 
-    for i, input_path in enumerate(sorted(html_files), 1):
+    tasks = []
+    for input_path in html_files:
         rel = input_path.relative_to(INPUT_DIR)
-        # Replace .html extension with .md
-        output_rel = rel.with_suffix(".md")
-        output_path = OUTPUT_DIR / output_rel
+        output_path = OUTPUT_DIR / rel.with_suffix(".md")
+        tasks.append((str(input_path), str(output_path)))
 
-        print(f"[{i}/{total}] {rel}")
-        convert_file(input_path, output_path)
+    completed = 0
+    workers = os.cpu_count() or 4
+    with ProcessPoolExecutor(max_workers=workers) as executor:
+        futures = {executor.submit(_convert_task, t): t for t in tasks}
+        for future in as_completed(futures):
+            completed += 1
+            input_path, error = future.result()
+            rel = Path(input_path).relative_to(INPUT_DIR)
+            if error:
+                print(f"[{completed}/{total}] ERROR {rel}: {error}")
+            else:
+                print(f"[{completed}/{total}] {rel}")
 
     print(f"\nDone. Output in: {OUTPUT_DIR}")
 
