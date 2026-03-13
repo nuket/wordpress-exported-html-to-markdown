@@ -5,6 +5,7 @@ import os
 import re
 import subprocess
 import sys
+import textwrap
 from html import unescape
 from pathlib import Path
 from bs4 import BeautifulSoup
@@ -39,6 +40,55 @@ def preprocess_crayon(html: str) -> tuple[str, dict]:
 
     processed = pattern.sub(replace_block, html)
     return processed, code_map
+
+
+_COPYRIGHT_KEYWORDS = ['copyright', 'license', 'permission is hereby',
+                       'redistribution', 'warranty', 'disclaimer',
+                       'all rights reserved']
+
+
+def _wrap_copyright_block(content: str) -> str:
+    """Word-wrap long lines inside a single comment block at 80 characters."""
+    if not any(kw in content.lower() for kw in _COPYRIGHT_KEYWORDS):
+        return content
+    lines = content.split('\n')
+    result = []
+    for line in lines:
+        if len(line) <= 80:
+            result.append(line)
+            continue
+        stripped = line.lstrip()
+        indent = line[:len(line) - len(stripped)]
+        if stripped.startswith('* '):
+            initial  = indent + '* '
+            subsequent = indent + '  '
+            text = stripped[2:]
+        elif stripped.startswith('// '):
+            initial = subsequent = indent + '// '
+            text = stripped[3:]
+        elif stripped.startswith('# '):
+            initial = subsequent = indent + '# '
+            text = stripped[2:]
+        else:
+            initial = subsequent = indent
+            text = stripped
+        result.append(textwrap.fill(text, width=80, initial_indent=initial,
+                                    subsequent_indent=subsequent))
+    return '\n'.join(result)
+
+
+def postprocess_copyright_wrapping(markdown: str) -> str:
+    """Wrap long lines in copyright/license comment blocks inside code blocks."""
+    def process_code_block(match):
+        opening, code, closing = match.group(1), match.group(2), match.group(3)
+        code = re.sub(r'/\*.*?\*/', lambda m: _wrap_copyright_block(m.group(0)),
+                      code, flags=re.DOTALL)
+        code = re.sub(r'""".*?"""', lambda m: _wrap_copyright_block(m.group(0)),
+                      code, flags=re.DOTALL)
+        return f'{opening}{code}{closing}'
+
+    return re.sub(r'(```[^\n]*\n)(.*?)(```)', process_code_block, markdown,
+                  flags=re.DOTALL)
 
 
 def postprocess_more_links(markdown: str) -> str:
@@ -142,6 +192,7 @@ def convert_file(input_path: Path, output_path: Path) -> None:
         processed_html, code_map = preprocess_crayon(data["content_html"])
         markdown_body = postprocess_crayon(html_to_markdown(processed_html), code_map)
         markdown_body = postprocess_more_links(markdown_body)
+        markdown_body = postprocess_copyright_wrapping(markdown_body)
     except subprocess.CalledProcessError as e:
         print(f"  ERROR converting {input_path}: {e.stderr}")
         return
