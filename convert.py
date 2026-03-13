@@ -117,6 +117,11 @@ def rejoin_broken_links(markdown: str) -> str:
     return '\n'.join(result)
 
 
+def postprocess_blockquote_between_fences(markdown: str) -> str:
+    """Remove stray blockquote markers left between consecutive code fences."""
+    return re.sub(r'(```\n)(?:>[ \t]*\n)+(\s*```)', r'\1\n\2', markdown)
+
+
 def postprocess_more_links(markdown: str) -> str:
     """Remove WordPress 'more' tag artifacts from converted markdown."""
     # Empty anchor spans: []{#more-123}
@@ -218,6 +223,7 @@ def convert_file(input_path: Path, output_path: Path) -> None:
         processed_html, code_map = preprocess_crayon(data["content_html"])
         markdown_body = postprocess_crayon(html_to_markdown(processed_html), code_map)
         markdown_body = rejoin_broken_links(markdown_body)
+        markdown_body = postprocess_blockquote_between_fences(markdown_body)
         markdown_body = postprocess_more_links(markdown_body)
         markdown_body = postprocess_copyright_wrapping(markdown_body)
     except subprocess.CalledProcessError as e:
