@@ -190,6 +190,11 @@ def extract_post_data(soup: BeautifulSoup) -> dict:
         if cats:
             data["tags"] = cats
 
+    # Keep only essential attributes on img tags
+    for img in soup.find_all("img"):
+        img.attrs = {k: v for k, v in img.attrs.items()
+                     if k in ("src", "alt", "width", "height")}
+
     # Content: prefer entry-content div (use inner HTML to avoid wrapper div)
     content_div = soup.find(class_="entry-content")
     if content_div:
