@@ -127,6 +127,20 @@ def postprocess_html_in_fences(markdown: str) -> str:
     return re.sub(r'(```[^\n]*\n)(.*?)(```)', strip_spans, markdown, flags=re.DOTALL)
 
 
+def postprocess_header_spacing(markdown: str) -> str:
+    """Ensure every markdown header has a blank line before it."""
+    lines = markdown.split('\n')
+    result = []
+    in_fence = False
+    for i, line in enumerate(lines):
+        if line.startswith('```'):
+            in_fence = not in_fence
+        if not in_fence and line.startswith('#') and i > 0 and result and result[-1].strip():
+            result.append('')
+        result.append(line)
+    return '\n'.join(result)
+
+
 def postprocess_empty_fences(markdown: str) -> str:
     """Remove code fences that contain only whitespace."""
     return re.sub(r'```[^\n]*\n\s*```\n?', '', markdown)
@@ -265,6 +279,7 @@ def convert_file(input_path: Path, output_path: Path) -> None:
         markdown_body = postprocess_fence_leading_trailing_blanks(markdown_body)
         markdown_body = postprocess_more_links(markdown_body)
         markdown_body = postprocess_copyright_wrapping(markdown_body)
+        markdown_body = postprocess_header_spacing(markdown_body)
     except subprocess.CalledProcessError as e:
         print(f"  ERROR converting {input_path}: {e.stderr}")
         return
