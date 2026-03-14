@@ -427,8 +427,8 @@ def main():
     for input_path in html_files:
         rel = input_path.relative_to(INPUT_DIR)
         parts = rel.parts
-        # Skip index/listing pages
-        if parts[0] in ("author", "category", "page", "tag"):
+        # Skip root index and listing pages
+        if rel == Path("index.html") or parts[0] in ("author", "category", "page", "tag"):
             continue
         # Skip month-level index pages: YYYY/MM/index.html
         if (len(parts) == 3 and parts[2] == "index.html"
