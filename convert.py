@@ -359,6 +359,7 @@ def build_frontmatter(data: dict) -> str:
         lines.append(f'title: "{title}"')
     if "date" in data:
         lines.append(f'date: {data["date"]}')
+    lines.append('author: "Max Vilimpoc"')
     if "tags" in data:
         cats = ", ".join(f'"{c}"' for c in data["tags"])
         lines.append(f"tags: [{cats}]")
