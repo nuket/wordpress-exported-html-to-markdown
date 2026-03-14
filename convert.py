@@ -187,6 +187,14 @@ def postprocess_opening_marker_spacing(markdown: str) -> str:
 
 
 
+def postprocess_template_tags(markdown: str) -> str:
+    """Escape Mustache/Handlebars/Nunjucks template tags so Nunjucks doesn't process them."""
+    markdown = markdown.replace('{{', '{{ "{{" }}')
+    markdown = markdown.replace('{%', '{{ "{%" }}')
+    markdown = markdown.replace('{#', '{{ "{#" }}')
+    return markdown
+
+
 def postprocess_header_spacing(markdown: str) -> str:
     """Ensure every markdown header has a blank line before it."""
     lines = markdown.split('\n')
@@ -428,6 +436,7 @@ def convert_file(input_path: Path, output_path: Path) -> None:
         markdown_body = postprocess_lone_backslashes(markdown_body)
         markdown_body = postprocess_opening_marker_spacing(markdown_body)
         markdown_body = postprocess_header_spacing(markdown_body)
+        markdown_body = postprocess_template_tags(markdown_body)
     except subprocess.CalledProcessError as e:
         print(f"  ERROR converting {input_path}: {e.stderr}")
         return
