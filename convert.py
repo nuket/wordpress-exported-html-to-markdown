@@ -416,6 +416,11 @@ def convert_file(input_path: Path, output_path: Path) -> None:
 
     data = extract_post_data(soup)
 
+    if "date" not in data:
+        rel_parts = input_path.relative_to(INPUT_DIR).parts
+        if len(rel_parts) >= 3 and rel_parts[0].isdigit() and rel_parts[1].isdigit() and rel_parts[2].isdigit():
+            data["date"] = f"{rel_parts[0]}-{rel_parts[1]}-{rel_parts[2]}"
+
     if not data.get("content_html"):
         print(f"  SKIP (no content): {input_path.relative_to(INPUT_DIR)}")
         return
