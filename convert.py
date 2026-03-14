@@ -118,6 +118,31 @@ def rejoin_broken_links(markdown: str) -> str:
     return '\n'.join(result)
 
 
+def rejoin_broken_parens(markdown: str) -> str:
+    """Re-join parenthesized content that pandoc word-wrapped across lines."""
+    lines = markdown.split('\n')
+    result = []
+    in_code_block = False
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        if line.startswith('```'):
+            in_code_block = not in_code_block
+            result.append(line)
+            i += 1
+            continue
+        if in_code_block:
+            result.append(line)
+            i += 1
+            continue
+        while i + 1 < len(lines) and line.count('(') > line.count(')'):
+            i += 1
+            line = line + ' ' + lines[i]
+        result.append(line)
+        i += 1
+    return '\n'.join(result)
+
+
 def postprocess_html_in_fences(markdown: str) -> str:
     """Strip span style tags from inside backtick code fences."""
     def strip_spans(match):
@@ -219,6 +244,15 @@ def postprocess_fence_leading_trailing_blanks(markdown: str) -> str:
 def postprocess_blockquote_between_fences(markdown: str) -> str:
     """Remove stray blockquote markers left between consecutive code fences."""
     return re.sub(r'(```\n)(?:>[ \t]*\n)+(\s*```)', r'\1\n\2', markdown)
+
+
+def postprocess_inpage_anchors(markdown: str) -> str:
+    """Remove in-page anchor spans and links that break Nunjucks templating."""
+    # []{#id} or [text]{#id} — anchor spans
+    markdown = re.sub(r'\[[^\]]*\]\{#[^}]*\}', '', markdown)
+    # [text](#id) — in-page anchor links
+    markdown = re.sub(r'\[[^\]]*\]\(#[^)]*\)', '', markdown)
+    return markdown
 
 
 def postprocess_more_links(markdown: str) -> str:
@@ -382,11 +416,13 @@ def convert_file(input_path: Path, output_path: Path) -> None:
         processed_html, code_map = preprocess_crayon(data["content_html"])
         markdown_body = postprocess_crayon(html_to_markdown(processed_html), code_map)
         markdown_body = rejoin_broken_links(markdown_body)
+        markdown_body = rejoin_broken_parens(markdown_body)
         markdown_body = postprocess_html_in_fences(markdown_body)
         markdown_body = postprocess_fence_annotations(markdown_body)
         markdown_body = postprocess_blockquote_between_fences(markdown_body)
         markdown_body = postprocess_empty_fences(markdown_body)
         markdown_body = postprocess_fence_leading_trailing_blanks(markdown_body)
+        markdown_body = postprocess_inpage_anchors(markdown_body)
         markdown_body = postprocess_more_links(markdown_body)
         markdown_body = postprocess_copyright_wrapping(markdown_body)
         markdown_body = postprocess_lone_backslashes(markdown_body)
@@ -428,7 +464,9 @@ def main():
         rel = input_path.relative_to(INPUT_DIR)
         parts = rel.parts
         # Skip root index and listing pages
-        if rel == Path("index.html") or parts[0] in ("author", "category", "page", "tag"):
+        if rel == Path("index.html") or parts[0] in ("author", "category", "tag"):
+            continue
+        if "page" in parts:
             continue
         # Skip month-level index pages: YYYY/MM/index.html
         if (len(parts) == 3 and parts[2] == "index.html"
