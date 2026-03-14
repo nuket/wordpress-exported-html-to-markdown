@@ -394,16 +394,17 @@ def convert_file(input_path: Path, output_path: Path) -> None:
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text("\n".join(parts), encoding="utf-8")
+    return data.get("tags", [])
 
 
-def _convert_task(args: tuple) -> tuple[str, str | None]:
-    """Worker function for parallel conversion. Returns (rel_path, error_or_None)."""
+def _convert_task(args: tuple) -> tuple[str, str | None, list]:
+    """Worker function for parallel conversion. Returns (rel_path, error_or_None, tags)."""
     input_path, output_path = args
     try:
-        convert_file(Path(input_path), Path(output_path))
-        return (input_path, None)
+        tags = convert_file(Path(input_path), Path(output_path))
+        return (input_path, None, tags)
     except Exception as e:
-        return (input_path, str(e))
+        return (input_path, str(e), [])
 
 
 def main():
@@ -426,19 +427,24 @@ def main():
         tasks.append((str(input_path), str(output_path)))
 
     completed = 0
+    all_tags: set[str] = set()
     workers = os.cpu_count() or 4
     with ProcessPoolExecutor(max_workers=workers) as executor:
         futures = {executor.submit(_convert_task, t): t for t in tasks}
         for future in as_completed(futures):
             completed += 1
-            input_path, error = future.result()
+            input_path, error, tags = future.result()
             rel = Path(input_path).relative_to(INPUT_DIR)
             if error:
                 print(f"[{completed}/{total}] ERROR {rel}: {error}")
             else:
                 print(f"[{completed}/{total}] {rel}")
+            all_tags.update(tags)
 
     print(f"\nDone. Output in: {OUTPUT_DIR}")
+    print(f"\nAll tags ({len(all_tags)}):")
+    for tag in sorted(all_tags):
+        print(f"  {tag}")
 
 
 if __name__ == "__main__":
