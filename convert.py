@@ -273,9 +273,17 @@ def extract_post_data(soup: BeautifulSoup) -> dict:
         data["date"] = time_tag.get("datetime", "").split("T")[0]
 
     # Categories
+    _TECH_TAGS = {
+        "#FirstWorldProblems", "3D Printing", "Android", "Arduino", "CSS",
+        "Django", "ESP8266", "Hardware Hacks", "Localization", "Mechanical",
+        "Python", "Riotboard", "Startups", "emacs",
+    }
     cat_links = soup.find(class_="cat-links")
     if cat_links:
         cats = [a.get_text(strip=True) for a in cat_links.find_all("a")]
+        cats = ["Tech" if c in _TECH_TAGS else c for c in cats]
+        seen = set()
+        cats = [c for c in cats if not (c in seen or seen.add(c))]
         if "Tech" in cats:
             cats = ["Tech"]
         if cats:
