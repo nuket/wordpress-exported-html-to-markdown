@@ -406,8 +406,11 @@ def main():
     tasks = []
     for input_path in html_files:
         rel = input_path.relative_to(INPUT_DIR)
-        # Skip month-level index pages: YYYY/MM/index.html
         parts = rel.parts
+        # Skip index/listing pages
+        if parts[0] in ("author", "category", "page", "tag"):
+            continue
+        # Skip month-level index pages: YYYY/MM/index.html
         if (len(parts) == 3 and parts[2] == "index.html"
                 and parts[0].isdigit() and parts[1].isdigit()):
             continue
