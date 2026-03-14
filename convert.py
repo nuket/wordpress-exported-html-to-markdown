@@ -190,6 +190,11 @@ def postprocess_lone_backslashes(markdown: str) -> str:
     return '\n'.join(result)
 
 
+def postprocess_fence_annotations(markdown: str) -> str:
+    """Strip pandoc attribute annotations from code fence opening lines."""
+    return re.sub(r'^(>?\s*```)\s*\{[^}]*\}', r'\1', markdown, flags=re.MULTILINE)
+
+
 def postprocess_empty_fences(markdown: str) -> str:
     """Remove code fences that contain only whitespace."""
     return re.sub(r'```[^\n]*\n\s*```\n?', '', markdown)
@@ -365,6 +370,7 @@ def convert_file(input_path: Path, output_path: Path) -> None:
         markdown_body = postprocess_crayon(html_to_markdown(processed_html), code_map)
         markdown_body = rejoin_broken_links(markdown_body)
         markdown_body = postprocess_html_in_fences(markdown_body)
+        markdown_body = postprocess_fence_annotations(markdown_body)
         markdown_body = postprocess_blockquote_between_fences(markdown_body)
         markdown_body = postprocess_empty_fences(markdown_body)
         markdown_body = postprocess_fence_leading_trailing_blanks(markdown_body)
