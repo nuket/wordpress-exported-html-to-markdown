@@ -276,6 +276,8 @@ def extract_post_data(soup: BeautifulSoup) -> dict:
     cat_links = soup.find(class_="cat-links")
     if cat_links:
         cats = [a.get_text(strip=True) for a in cat_links.find_all("a")]
+        if "Tech" in cats:
+            cats = ["Tech"]
         if cats:
             data["tags"] = cats
 
