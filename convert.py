@@ -161,19 +161,6 @@ def postprocess_opening_marker_spacing(markdown: str) -> str:
     return '\n'.join(result)
 
 
-def postprocess_formatting_backslashes(markdown: str) -> str:
-    """Remove trailing backslashes after closing markdown formatting markers."""
-    lines = markdown.split('\n')
-    result = []
-    in_fence = False
-    for line in lines:
-        if line.startswith('```'):
-            in_fence = not in_fence
-        if not in_fence and re.search(r'[*_`~)\]}]\\$', line):
-            line = line[:-1]
-        result.append(line)
-    return '\n'.join(result)
-
 
 def postprocess_header_spacing(markdown: str) -> str:
     """Ensure every markdown header has a blank line before it."""
@@ -309,10 +296,30 @@ def extract_post_data(soup: BeautifulSoup) -> dict:
             img['src'] = a['href']
             a.replace_with(img)
 
+    # Convert figure tags to plain img + caption paragraph
+    for figure in soup.find_all("figure"):
+        img = figure.find("img")
+        if not img:
+            continue
+        figcaption = figure.find("figcaption")
+        img.extract()
+        if figcaption:
+            caption_text = figcaption.get_text(strip=True)
+            if caption_text:
+                # Wrap img and caption in one <p> with <br> so pandoc emits
+                # them as consecutive lines (no blank line / paragraph gap).
+                p = soup.new_tag("p")
+                p.append(img)
+                p.append(soup.new_tag("br"))
+                p.append(caption_text)
+                figure.replace_with(p)
+                continue
+        figure.replace_with(img)
+
     # Keep only essential attributes on img tags
     for img in soup.find_all("img"):
         img.attrs = {k: v for k, v in img.attrs.items()
-                     if k in ("src", "alt", "width", "height")}
+                     if k in ("src", "alt")}
 
     # Content: prefer entry-content div (use inner HTML to avoid wrapper div)
     content_div = soup.find(class_="entry-content")
@@ -364,7 +371,6 @@ def convert_file(input_path: Path, output_path: Path) -> None:
         markdown_body = postprocess_more_links(markdown_body)
         markdown_body = postprocess_copyright_wrapping(markdown_body)
         markdown_body = postprocess_lone_backslashes(markdown_body)
-        markdown_body = postprocess_formatting_backslashes(markdown_body)
         markdown_body = postprocess_opening_marker_spacing(markdown_body)
         markdown_body = postprocess_header_spacing(markdown_body)
     except subprocess.CalledProcessError as e:
